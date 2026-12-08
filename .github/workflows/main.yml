@@ -1,18 +1,41 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['index.html']
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: unzip -q Herobrine-android.zip
+      - name: Своя иконка (если есть icon.png)
+        run: |
+          if [ -f icon.png ]; then
+            R=Herobrine-android/app/src/main/res
+            rm -f $R/drawable/ic_launcher.xml
+            mkdir -p $R/mipmap-anydpi-v26 $R/mipmap-xxxhdpi $R/drawable $R/values
+            convert icon.png -resize 432x432! $R/drawable/ic_fg.png
+            convert icon.png -resize 192x192! $R/mipmap-xxxhdpi/ic_launcher.png
+            C=$(convert icon.png -format "%[hex:u.p{2,2}]" info: | cut -c1-6)
+            [ ${#C} -eq 6 ] || C=000000
+            echo "<resources><color name=\"ic_bg\">#$C</color></resources>" > $R/values/ic_colors.xml
+            cat > $R/mipmap-anydpi-v26/ic_launcher.xml <<EOF
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/ic_bg"/>
+            <foreground><inset android:drawable="@drawable/ic_fg" android:inset="17%"/></foreground>
+          </adaptive-icon>
+          EOF
+            sed -i 's#@drawable/ic_launcher#@mipmap/ic_launcher#' Herobrine-android/app/src/main/AndroidManifest.xml
+          fi
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v3
         with: { gradle-version: 8.7 }
-      - run: gradle assembleDebug
+      - run: gradle assembleDebug -PvCode=$((100 + ${{ github.run_number }}))
         working-directory: Herobrine-android
       - uses: actions/upload-artifact@v4
         with:
           name: Herobrine-apk
           path: Herobrine-android/app/build/outputs/apk/debug/app-debug.apk
+          
